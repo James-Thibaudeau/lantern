@@ -1,9 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
-import { desc, eq, isNull } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 import { z } from 'zod'
 
-import { setJobStatus as updateJobStatus } from '#/db/jobs'
-import { ingestRuns, jobs, type JobRowDb } from '#/db/schema'
+import { listJobs, setJobStatus as updateJobStatus } from '#/db/jobs'
+import { ingestRuns, type JobRowDb } from '#/db/schema'
 import { latestTailoring, setAppliedResume } from '#/db/tailored'
 import {
   EligibilitySchema,
@@ -16,6 +16,7 @@ import {
 import type { JobScore, Reason, ScorableJob } from '#/rank/score'
 
 import { filterLabels, getDb, rankingStatus, runSync, startupSync } from './db'
+import { checkJob, type JobCheck } from './job-check'
 
 /** What the jobs page needs per job (everything except the heavy HTML description). */
 export interface JobRow {
@@ -32,8 +33,12 @@ export interface JobRow {
   descriptionText: string
   postedAt: string | null
   firstSeenAt: string
+  /** When a run (or "Check if still open") last saw the job listed. */
+  lastSeenAt: string
   closedAt: string | null
   status: JobStatus
+  /** Whether you've tailored a resume for this job. */
+  hasTailoring: boolean
   /** Ids of the filters that kept this job (empty for jobs synced before this was recorded). */
   filterIds: string[]
   /** The tailored resume version you applied with, if any. */
@@ -72,7 +77,11 @@ function parseJsonSafe(text: string): unknown {
   }
 }
 
-function toRow(j: JobRowDb, score: ((job: ScorableJob) => JobScore) | null): JobRow {
+function toRow(
+  j: JobRowDb,
+  score: ((job: ScorableJob) => JobScore) | null,
+  tailored: Set<string>,
+): JobRow {
   const s = score?.(j)
   const salary = SalarySchema.safeParse({
     min: j.salaryMin,
@@ -94,7 +103,9 @@ function toRow(j: JobRowDb, score: ((job: ScorableJob) => JobScore) | null): Job
     descriptionText: j.descriptionText,
     postedAt: j.postedAt,
     firstSeenAt: j.firstSeenAt,
+    lastSeenAt: j.lastSeenAt,
     closedAt: j.closedAt,
+    hasTailoring: tailored.has(j.id),
     appliedResumeId: j.appliedResumeId,
     filterIds: FilterIds.catch([]).parse(parseJsonSafe(j.filterIds)),
     status: JobStatusSchema.catch('new').parse(j.status),
@@ -115,12 +126,7 @@ export const getJobs = createServerFn({ method: 'GET' })
     await startupSync()
     const db = getDb()
 
-    const rows = db
-      .select()
-      .from(jobs)
-      .where(data.closed ? undefined : isNull(jobs.closedAt))
-      .orderBy(desc(jobs.firstSeenAt), desc(jobs.postedAt))
-      .all()
+    const { rows, tailored } = listJobs(db, data.closed)
 
     const latest = db
       .select({ runId: ingestRuns.runId, at: ingestRuns.runCreatedAt, report: ingestRuns.report })
@@ -140,7 +146,7 @@ export const getJobs = createServerFn({ method: 'GET' })
 
     const ranking = rankingStatus()
     return {
-      jobs: rows.map((j) => toRow(j, ranking.score)),
+      jobs: rows.map((j) => toRow(j, ranking.score, tailored)),
       lastRun: latest ? { runId: latest.runId, at: latest.at, totals } : null,
       ranking: { ranked: ranking.score !== null, ok: ranking.ok, message: ranking.message },
       filters: filterLabels(),
@@ -169,3 +175,11 @@ export const setJobStatus = createServerFn({ method: 'POST' })
     }
     return { ok: true, message: 'Saved.' }
   })
+
+/**
+ * "Check if still open": fetches the job's company board now and opens or closes the job to
+ * match. The next sync can still change it (a daily run that lists or drops the job wins).
+ */
+export const checkJobOpen = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => z.object({ id: z.string().min(1) }).parse(input))
+  .handler(({ data }): Promise<JobCheck> => checkJob(data.id))

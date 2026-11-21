@@ -10,7 +10,7 @@ import {
 import type { Change } from '#/tailor/changes'
 
 import { ResumePreview } from '../ResumePreview'
-import { Badge, buttonClass } from '../ui'
+import { Badge, buttonClass, Callout } from '../ui'
 import { formatDate } from './format'
 
 /** A change is used unless you reverted it. */
@@ -198,9 +198,12 @@ function List({ title, items }: { title: string; items: string[] }) {
 export function TailoredResume({
   tailoring,
   appliedResumeId,
+  closedAt,
 }: {
   tailoring: Tailoring
   appliedResumeId: number | null
+  /** When the posting closed; a tailored resume for a closed job gets a warning. */
+  closedAt: string | null
 }) {
   const { data, busy, error } = tailoring
   if (!data) return null
@@ -273,6 +276,13 @@ export function TailoredResume({
         </div>
       </div>
 
+      {closedAt && (
+        <Callout tone="warning">
+          This posting was marked closed on {formatDate(closedAt)}: Lantern no longer found it on
+          the company&rsquo;s board. Use <strong>Check if still open</strong> above before you
+          apply.
+        </Callout>
+      )}
       {busy && <p className="mb-3 text-sm text-muted">Tailoring a new version… about a minute.</p>}
       {error && <p className="mb-3 text-sm text-red-700 dark:text-red-400">{error}</p>}
       {general.length > 0 && (

@@ -93,6 +93,8 @@ function isTyping(target: EventTarget | null): boolean {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
+type JobDates = Pick<JobRow, 'closedAt' | 'lastSeenAt'>
+
 function JobsPage() {
   const { jobs: loaded, lastRun, ranking, filters } = Route.useLoaderData()
   const search = Route.useSearch()
@@ -104,11 +106,20 @@ function JobsPage() {
     on: loaded,
     status: {},
   })
+  // "Check if still open" results, applied the same way. A job the check closes stays in the
+  // list until the next reload, so it doesn't vanish while you're reading it.
+  const [checked, setChecked] = useState<{ on: JobRow[]; dates: Record<string, JobDates> }>({
+    on: loaded,
+    dates: {},
+  })
   const [error, setError] = useState<string | null>(null)
   const jobs = useMemo(() => {
     const status = pending.on === loaded ? pending.status : {}
-    return loaded.map((j) => (status[j.id] ? { ...j, status: status[j.id] } : j))
-  }, [loaded, pending])
+    const dates = checked.on === loaded ? checked.dates : {}
+    return loaded.map((j) =>
+      status[j.id] || dates[j.id] ? { ...j, ...dates[j.id], status: status[j.id] ?? j.status } : j,
+    )
+  }, [loaded, pending, checked])
 
   const tab = search.tab ?? 'inbox'
   const sort = ranking.ranked ? (search.sort ?? 'score') : 'newest'
@@ -139,7 +150,10 @@ function JobsPage() {
   )
   const visible = useMemo(() => {
     const kept = jobs.filter((j) => j.status === TAB_STATUS[tab] && matches(j, search))
-    return sort === 'score' ? kept.toSorted(byScore) : kept
+    // Closed jobs go last, after everything you can still apply to.
+    return (sort === 'score' ? kept.toSorted(byScore) : kept).toSorted(
+      (a, b) => Number(a.closedAt !== null) - Number(b.closedAt !== null),
+    )
   }, [jobs, search, sort, tab])
 
   // On wide screens something is always selected; on phones the detail opens only for a job
@@ -393,6 +407,12 @@ function JobsPage() {
               job={selected}
               filterLabels={filters}
               onStatus={(s) => void changeStatus(selected, s)}
+              onChecked={(dates) =>
+                setChecked((c) => ({
+                  on: loaded,
+                  dates: { ...(c.on === loaded ? c.dates : {}), [selected.id]: dates },
+                }))
+              }
               onBack={() => select(undefined)}
             />
           ) : (

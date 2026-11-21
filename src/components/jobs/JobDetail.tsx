@@ -1,7 +1,9 @@
-import type { JobStatus } from '#/pipeline/schema'
-import type { JobRow } from '#/server/jobs'
+import { useState } from 'react'
 
-import { Badge, Button, buttonClass } from '../ui'
+import type { JobStatus } from '#/pipeline/schema'
+import { checkJobOpen, type JobRow } from '#/server/jobs'
+
+import { Badge, Button, buttonClass, Notice } from '../ui'
 import { EligibilityBadge, ScoreBadge } from './badges'
 import { formatDate, formatSalary, points } from './format'
 import { TailoredResume, useTailoring } from './TailoredResume'
@@ -32,6 +34,7 @@ export function JobDetail({
   job,
   filterLabels,
   onStatus,
+  onChecked,
   onBack,
 }: {
   job: JobRow
@@ -39,10 +42,30 @@ export function JobDetail({
   filterLabels: { id: string; label: string }[]
   /** Toggles: choosing the job's current status moves it back to the inbox. */
   onStatus: (status: Exclude<JobStatus, 'new'>) => void
+  /** "Check if still open" changed the job's dates. */
+  onChecked: (dates: Pick<JobRow, 'closedAt' | 'lastSeenAt'>) => void
   onBack: () => void
 }) {
   const salary = formatSalary(job.salary)
   const tailoring = useTailoring(job.id)
+  const [check, setCheck] = useState<{ busy: boolean; ok?: boolean; message?: string }>({
+    busy: false,
+  })
+
+  async function checkOpen() {
+    setCheck({ busy: true })
+    try {
+      const r = await checkJobOpen({ data: { id: job.id } })
+      setCheck({ busy: false, ok: r.ok, message: r.message })
+      if (r.ok && r.lastSeenAt) onChecked({ closedAt: r.closedAt, lastSeenAt: r.lastSeenAt })
+    } catch (err) {
+      setCheck({
+        busy: false,
+        ok: false,
+        message: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
   return (
     <article className="mx-auto max-w-3xl px-5 py-6 md:px-8">
       <Button variant="ghost" size="sm" className="mb-3 -ml-2 md:hidden" onClick={onBack}>
@@ -117,11 +140,25 @@ export function JobDetail({
             Apply ↗
           </a>
         )}
+        <button
+          type="button"
+          disabled={check.busy}
+          onClick={() => void checkOpen()}
+          title={`Fetch ${job.company}'s board now and see if this job is still on it`}
+          className="font-medium text-accent-700 hover:underline disabled:cursor-wait disabled:text-muted disabled:no-underline dark:text-accent-400"
+        >
+          {check.busy ? 'Checking the board…' : 'Check if still open'}
+        </button>
         <span className="text-muted">
-          Posted {formatDate(job.postedAt)} · first seen {formatDate(job.firstSeenAt)} · via{' '}
-          {job.source}
+          Posted {formatDate(job.postedAt)} · first seen {formatDate(job.firstSeenAt)} · last listed{' '}
+          {formatDate(job.lastSeenAt)} · via {job.source}
         </span>
       </div>
+      {check.message && (
+        <div className="mt-2">
+          <Notice ok={check.ok ?? false}>{check.message}</Notice>
+        </div>
+      )}
 
       {job.dealbreaker && (
         <p className="mt-5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-500/25 dark:bg-red-500/10 dark:text-red-200">
@@ -154,7 +191,11 @@ export function JobDetail({
         </section>
       )}
 
-      <TailoredResume tailoring={tailoring} appliedResumeId={job.appliedResumeId} />
+      <TailoredResume
+        tailoring={tailoring}
+        appliedResumeId={job.appliedResumeId}
+        closedAt={job.closedAt}
+      />
 
       <section aria-labelledby="about-job" className="mt-8 border-t border-line pt-6">
         <h3 id="about-job" className="sr-only">
