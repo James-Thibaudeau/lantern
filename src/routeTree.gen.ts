@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as FiltersRouteImport } from './routes/filters'
 import { Route as JobsRouteImport } from './routes/jobs'
 import { Route as RankingRouteImport } from './routes/ranking'
 import { Route as ResumeRouteImport } from './routes/resume'
@@ -21,6 +22,11 @@ import { Route as PrintResumeTailoredIdRouteImport } from './routes/print/resume
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FiltersRoute = FiltersRouteImport.update({
+  id: '/filters',
+  path: '/filters',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JobsRoute = JobsRouteImport.update({
@@ -61,6 +67,7 @@ const PrintResumeTailoredIdRoute = PrintResumeTailoredIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/filters': typeof FiltersRoute
   '/jobs': typeof JobsRoute
   '/ranking': typeof RankingRoute
   '/resume': typeof ResumeRoute
@@ -71,6 +78,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/filters': typeof FiltersRoute
   '/jobs': typeof JobsRoute
   '/ranking': typeof RankingRoute
   '/resume': typeof ResumeRoute
@@ -82,6 +90,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/filters': typeof FiltersRoute
   '/jobs': typeof JobsRoute
   '/ranking': typeof RankingRoute
   '/resume': typeof ResumeRoute
@@ -94,6 +103,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/filters'
     | '/jobs'
     | '/ranking'
     | '/resume'
@@ -104,6 +114,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/filters'
     | '/jobs'
     | '/ranking'
     | '/resume'
@@ -114,6 +125,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/filters'
     | '/jobs'
     | '/ranking'
     | '/resume'
@@ -125,6 +137,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  FiltersRoute: typeof FiltersRoute
   JobsRoute: typeof JobsRoute
   RankingRoute: typeof RankingRoute
   ResumeRoute: typeof ResumeRoute
@@ -141,6 +154,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/filters': {
+      id: '/filters'
+      path: '/filters'
+      fullPath: '/filters'
+      preLoaderRoute: typeof FiltersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/jobs': {
@@ -197,6 +217,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  FiltersRoute: FiltersRoute,
   JobsRoute: JobsRoute,
   RankingRoute: RankingRoute,
   ResumeRoute: ResumeRoute,

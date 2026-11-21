@@ -121,6 +121,7 @@ function sourceFields(j: Job) {
     postedAt: j.postedAt,
     updatedAt: j.updatedAt,
     contentHash: j.contentHash,
+    filterIds: JSON.stringify(j.filterIds),
   }
 }
 

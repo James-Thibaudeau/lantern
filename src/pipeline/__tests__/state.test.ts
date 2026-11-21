@@ -7,8 +7,12 @@ import { describe, expect, it } from 'vitest'
 import type { Job } from '../schema'
 import { applyState, readState, writeState, type SeenState } from '../state'
 
-const job = (id: string, companySlug: string, contentHash = `h-${id}`): Job =>
-  ({ id, companySlug, contentHash }) as Job
+const job = (
+  id: string,
+  companySlug: string,
+  contentHash = `h-${id}`,
+  filterIds: string[] = [],
+): Job => ({ id, companySlug, contentHash, filterIds }) as Job
 
 const state = (jobs: SeenState['jobs']): SeenState => ({
   version: 1,
@@ -34,6 +38,29 @@ describe('applyState', () => {
     expect(r.emit.map((j) => j.id)).toEqual(['2', '3'])
     expect(r.changes).toEqual({ stateFound: true, new: 1, updated: 1, unchanged: 1 })
     expect(r.next.jobs['2']).toEqual({ h: 'h-2', c: 'a' })
+  })
+
+  it('re-sends a job once when the filters that keep it change', () => {
+    const before = applyState(
+      { kept: [job('1', 'a', 'h-1', ['frontend'])], open: { completeCompanies: ['a'] } as never },
+      null,
+      SLUGS,
+    )
+    const same = applyState(
+      { kept: [job('1', 'a', 'h-1', ['frontend'])], open: { completeCompanies: ['a'] } as never },
+      before.next,
+      SLUGS,
+    )
+    expect(same.emit).toEqual([])
+    const widened = applyState(
+      {
+        kept: [job('1', 'a', 'h-1', ['staff', 'frontend'])],
+        open: { completeCompanies: ['a'] } as never,
+      },
+      before.next,
+      SLUGS,
+    )
+    expect(widened.changes).toMatchObject({ updated: 1 })
   })
 
   it('drops jobs that are gone from a completely fetched company', () => {

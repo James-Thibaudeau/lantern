@@ -32,6 +32,8 @@ export const jobs = sqliteTable(
     postedAt: text('posted_at'),
     updatedAt: text('updated_at'),
     contentHash: text('content_hash').notNull(),
+    /** JSON array of the filter ids that kept the job (set by sync from the run's results). */
+    filterIds: text('filter_ids').notNull().default('[]'),
 
     // Set by sync.
     firstSeenAt: text('first_seen_at').notNull(),

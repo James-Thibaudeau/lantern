@@ -1,0 +1,1 @@
+ALTER TABLE `jobs` ADD `filter_ids` text DEFAULT '[]' NOT NULL;

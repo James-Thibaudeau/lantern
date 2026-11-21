@@ -73,6 +73,7 @@ function syncJob(contentHash: string): Job {
     postedAt: null,
     updatedAt: null,
     contentHash,
+    filterIds: [],
   }
 }
 

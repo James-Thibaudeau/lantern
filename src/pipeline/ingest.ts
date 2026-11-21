@@ -108,7 +108,7 @@ export async function runIngest(opts: IngestOptions): Promise<IngestResult> {
   const now = opts.now ?? (() => new Date())
   const started = now()
   const runId = opts.runId ?? `local-${started.getTime()}`
-  const { companies: allCompanies, profiles } = opts.config
+  const { companies: allCompanies, filters } = opts.config
 
   let companies = allCompanies
   if (opts.only?.length) {
@@ -117,10 +117,10 @@ export async function runIngest(opts: IngestOptions): Promise<IngestResult> {
     companies = allCompanies.filter((c) => opts.only!.includes(c.slug))
   }
 
-  const filter = createFilter(profiles)
+  const filter = createFilter(filters)
   const ctx: FetchContext = {
     http: opts.http,
-    searchTerms: [...new Set(profiles.filter((p) => p.enabled).flatMap((p) => p.titleInclude))],
+    searchTerms: [...new Set(filters.filter((p) => p.enabled).flatMap((p) => p.titleInclude))],
     maxDetailCalls: opts.maxDetailCalls ?? 50,
   }
 
@@ -189,7 +189,10 @@ export async function runIngest(opts: IngestOptions): Promise<IngestResult> {
 
   const reports = perCompany.map((p) => p.report)
   const outcomes = perCompany.flatMap((p) => p.outcomes)
-  const kept = outcomes.filter((o) => o.filter.keep).map((o) => o.job)
+  // Kept jobs carry the filters that kept them, so the app can tell which search found each.
+  const kept = outcomes.flatMap((o) =>
+    o.filter.keep ? [{ ...o.job, filterIds: o.filter.filterIds }] : [],
+  )
 
   const eligibility = emptyEligibility()
   for (const o of outcomes) eligibility[o.job.eligibility]++

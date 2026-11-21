@@ -154,6 +154,23 @@ export async function reloadPrompt(): Promise<PromptStatus> {
   return prompt
 }
 
+/** Your filters' ids and display names, for labelling jobs. Empty until read. */
+let filterNames: { id: string; label: string }[] = []
+
+export function filterLabels(): { id: string; label: string }[] {
+  return filterNames
+}
+
+/** Reads the filter names again (filters.json, or profiles.json). A failed read keeps the last. */
+export async function reloadFilters(): Promise<void> {
+  try {
+    const { filters } = await (await configStoreForApp()).read()
+    filterNames = filters.map((f) => ({ id: f.id, label: f.label ?? f.id }))
+  } catch {
+    // Labels are cosmetic; the jobs page falls back to ids.
+  }
+}
+
 /** Reads resume.json again. A failed read keeps the last resume that worked. */
 export async function reloadResume(): Promise<ResumeStatus> {
   let where = 'the runner repo'
@@ -186,7 +203,7 @@ export function runSync(): Promise<SyncStatus> {
   running ??= (async (): Promise<SyncStatus> => {
     const at = new Date().toISOString()
     // Sync is when the app picks up config changes, so criteria and the resume are read again.
-    await Promise.all([reloadCriteria(), reloadResume(), reloadPrompt()])
+    await Promise.all([reloadCriteria(), reloadResume(), reloadPrompt(), reloadFilters()])
     try {
       const { runner } = await githubRunner()
       const result = await sync(getDb(), runner)

@@ -22,6 +22,7 @@ const NOW = new Date('2026-11-17T12:00:00.000Z')
 function makeJob(id: string, overrides: Partial<Job> = {}): Job {
   return {
     id,
+    filterIds: [],
     dedupeKey: `dk-${id}`,
     source: 'greenhouse',
     sourceJobId: `sj-${id}`,
@@ -139,7 +140,11 @@ describe('applyRun', () => {
     const db = openDb(':memory:')
     const counts = applyRun(
       db,
-      runData({ runId: 'r1', createdAt: T1, jobs: [makeJob('a1'), makeJob('a2')] }),
+      runData({
+        runId: 'r1',
+        createdAt: T1,
+        jobs: [makeJob('a1', { filterIds: ['fe'] }), makeJob('a2')],
+      }),
       NOW,
     )
 
@@ -160,6 +165,7 @@ describe('applyRun', () => {
       lastRunId: 'r1',
       status: 'new',
       notes: null,
+      filterIds: '["fe"]',
     })
     expect(db.select().from(jobs).all()).toHaveLength(2)
     expect(runRow(db, 'r1')).toMatchObject({

@@ -1,6 +1,6 @@
 # Lantern runner
 
-Private runner for [Lantern](https://github.com/James-Thibaudeau/lantern). It holds your watchlist and job-search profiles, and a workflow that calls Lantern's reusable `ingest.yml` once a day. Fetched jobs land as workflow artifacts (`ingest-<run id>`), which the local Lantern app pulls in with `pnpm sync` (or its Sync button).
+Private runner for [Lantern](https://github.com/James-Thibaudeau/lantern). It holds your watchlist and the filters that decide which jobs come in, and a workflow that calls Lantern's reusable `ingest.yml` once a day. Fetched jobs land as workflow artifacts (`ingest-<run id>`), which the local Lantern app pulls in with `pnpm sync` (or its Sync button).
 
 Keep this repo **private**: your config, logs and artifacts then stay private without any secrets or masking.
 
@@ -14,7 +14,7 @@ pnpm cli init-runner my-lantern-runner
 
 That copies this folder to `../my-lantern-runner`, turns the example configs into real ones, and pushes it to a new private repo. Pushing workflow files needs the `workflow` scope on your `gh` token (`gh auth refresh -s workflow`).
 
-Then edit `config/companies.json`, `config/profiles.json`, `config/criteria.json` and `config/resume.json`, commit, push, and try a run:
+Then edit `config/companies.json`, `config/filters.json`, `config/criteria.json` and `config/resume.json` (or edit the last three in the Lantern app), commit, push, and try a run:
 
 ```bash
 gh workflow run run.yml -f dryRun=true
@@ -22,13 +22,13 @@ gh workflow run run.yml -f dryRun=true
 
 ## Files
 
-| Path                        | What it is                                                                                                 |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/run.yml` | Daily schedule plus a manual trigger. Calls `James-Thibaudeau/lantern/.github/workflows/ingest.yml@v1`     |
-| `config/companies.json`     | Watchlist: `{ name, ats, slug, region?: "eu", workday?: { tenant, host, site } }[]`                        |
-| `config/profiles.json`      | Profiles for the early filter: `id`, `enabled`, `titleInclude[]`, `titleExclude[]`, `allowedEligibility[]` |
-| `config/criteria.json`      | Ranking for the app: `signals[]`, `dealbreakers[]`, `eligibility` points, `salary` floor                   |
-| `config/resume.json`        | Your master resume for tailoring: basics, summary, skill groups, jobs with bullet `id`s                    |
+| Path                        | What it is                                                                                                                    |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/run.yml` | Daily schedule plus a manual trigger. Calls `James-Thibaudeau/lantern/.github/workflows/ingest.yml@v1`                        |
+| `config/companies.json`     | Watchlist: `{ name, ats, slug, region?: "eu", workday?: { tenant, host, site } }[]`                                           |
+| `config/filters.json`       | Filters that decide which jobs come in: `id`, `label?`, `enabled`, `titleInclude[]`, `titleExclude[]`, `allowedEligibility[]` |
+| `config/criteria.json`      | Ranking for the app: `signals[]`, `dealbreakers[]`, `eligibility` points, `salary` floor                                      |
+| `config/resume.json`        | Your master resume for tailoring: basics, summary, skill groups, jobs with bullet `id`s                                       |
 
 ## Running
 
@@ -47,9 +47,11 @@ gh workflow run run.yml -f dryRun=true
 
 `ats` is one of `greenhouse`, `lever`, `ashby`, `workable`, `recruitee` (supported), or `workday`, `bamboohr` (skipped: Workday's career sites block scripted clients, and BambooHR isn't built yet). A Lever board on `jobs.eu.lever.co` also needs `"region": "eu"`; `pnpm cli detect-ats <url> --add` fills that in. `slug` is the board name in the job-board URL, for example `gitlab` in `boards.greenhouse.io/gitlab`.
 
-### `profiles.json`
+### `filters.json`
 
-- `titleInclude` / `titleExclude`: case-insensitive whole words or phrases (so `intern` doesn't match "International"). A job is kept if its title matches at least one `titleInclude` of an enabled profile, none of that profile's `titleExclude`, and its eligibility is in that profile's `allowedEligibility`.
+Called `profiles.json` in older runners; that name is still read when there's no `filters.json`. Edit it on Lantern's **Filters** page, or by hand.
+
+- `titleInclude` / `titleExclude`: case-insensitive whole words or phrases (so `intern` doesn't match "International"). A job is kept if its title matches at least one `titleInclude` of an enabled filter, none of that filter's `titleExclude`, and its eligibility is in that filter's `allowedEligibility`. `label` is the name shown in the app.
 - `allowedEligibility`: any of `canada_onsite`, `canada_hybrid`, `remote_canada_ok`, `remote_us_only`, `remote_non_canada`, `non_canada_onsite`, `unknown`. Keep `unknown`, since the local LLM pass resolves those.
 
 ### `criteria.json`

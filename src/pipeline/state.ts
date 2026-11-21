@@ -10,7 +10,7 @@ import type { Job } from './schema'
  * Seen-jobs state, kept between runs (in the Action it lives in actions/cache, never in git).
  * It lists the jobs the last run sent, so the next run only sends what's new or changed.
  *
- * It only records jobs that passed the filter. So widening a profile needs no special
+ * It only records jobs that passed the filter. So widening a filter needs no special
  * handling: jobs that start matching aren't in the state, so they go out as new.
  */
 export const SeenStateSchema = z.object({
@@ -60,6 +60,16 @@ export async function writeState(path: string, state: SeenState): Promise<void> 
  * carried forward, so a bad day doesn't make their jobs look new tomorrow. Entries for
  * companies no longer in the config are dropped.
  */
+/**
+ * What makes a kept job "changed": its content, plus the filters that kept it, so editing
+ * filters re-sends the affected jobs once and the app learns their new filters.
+ */
+export function stateHash(job: Pick<Job, 'contentHash' | 'filterIds'>): string {
+  return job.filterIds.length > 0
+    ? `${job.contentHash}:${job.filterIds.toSorted().join(',')}`
+    : job.contentHash
+}
+
 export function applyState(
   result: Pick<IngestResult, 'kept' | 'open'>,
   previous: SeenState | null,
@@ -81,13 +91,13 @@ export function applyState(
     if (!before) {
       changes.new++
       emit.push(job)
-    } else if (before.h !== job.contentHash) {
+    } else if (before.h !== stateHash(job)) {
       changes.updated++
       emit.push(job)
     } else {
       changes.unchanged++
     }
-    next.jobs[job.id] = { h: job.contentHash, c: job.companySlug }
+    next.jobs[job.id] = { h: stateHash(job), c: job.companySlug }
   }
 
   return { emit, changes, next }

@@ -62,10 +62,10 @@ export async function detectAtsCommand(argv: string[]): Promise<number> {
     return 2
   }
   const store = await configStore(values.config)
-  const { companies, profiles } = await store.read()
+  const { companies, filters } = await store.read()
   const watched = new Set(companies.map(boardKey))
 
-  const found = await detectFromUrl(deps(), url, profiles, values.name)
+  const found = await detectFromUrl(deps(), url, filters, values.name)
   if (found.length === 0) {
     console.log('No job board found. Try a link to one of the company’s job postings instead.')
     return 1
@@ -115,13 +115,13 @@ export async function hnSuggestCommand(argv: string[]): Promise<number> {
     strict: true,
   })
   const store = await configStore(values.config)
-  const { companies, profiles } = await store.read()
+  const { companies, filters } = await store.read()
   const db = openDb()
   const skip = new Set([...companies.map(boardKey), ...decidedKeys(db)])
 
   const result = await mineHiringThread(deps(), {
     threadId: values.thread,
-    profiles,
+    filters,
     skip,
     log: (l) => console.log(l),
   })

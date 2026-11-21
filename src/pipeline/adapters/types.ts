@@ -3,7 +3,7 @@ import type { Company, Job, SourceId } from '../schema'
 
 export interface FetchContext {
   http: HttpClient
-  /** Derived from enabled profiles' titleInclude. Used by sources that search server-side (Workday). */
+  /** Derived from enabled filters' titleInclude. Used by sources that search server-side (Workday). */
   searchTerms: string[]
   /** Per-company cap on per-job detail requests (Workday). */
   maxDetailCalls: number

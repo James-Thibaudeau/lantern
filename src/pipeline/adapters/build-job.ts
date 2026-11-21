@@ -59,6 +59,8 @@ export function buildJob(d: JobDraft): NormalizeResult {
     updatedAt: d.updatedAt,
     // Includes eligibility, so improving the rules re-sends the affected jobs as "updated".
     contentHash: sha256(JSON.stringify(content), 24),
+    // Set by ingest for kept jobs.
+    filterIds: [],
   }
 
   const parsed = JobSchema.safeParse(candidate)

@@ -1,7 +1,15 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { formatCompanies, parseCompanies, parseConfig, type IngestConfig } from '#/pipeline/config'
+import {
+  FILTERS_FILE,
+  LEGACY_FILTERS_FILE,
+  filtersPath,
+  formatCompanies,
+  parseCompanies,
+  parseConfig,
+  type IngestConfig,
+} from '#/pipeline/config'
 import type { Company } from '#/pipeline/schema'
 import { sha256 } from '#/pipeline/text'
 import { parseCriteria, type Criteria } from '#/rank/criteria'
@@ -10,7 +18,7 @@ import { parseResume, type Resume } from '#/tailor/resume'
 
 import { boardKey } from './detect'
 
-/** Where the watchlist and profiles live: the runner repo on GitHub, or a local folder. */
+/** Where the watchlist and filters live: the runner repo on GitHub, or a local folder. */
 export interface ConfigStore {
   /** For messages, e.g. "you/lantern-runner (GitHub)". */
   describe: string
@@ -36,7 +44,7 @@ export interface ConfigStore {
 }
 
 /** The config files the app edits. */
-export type EditableFile = 'resume.json' | 'criteria.json' | 'tailoring-prompt.md'
+export type EditableFile = 'resume.json' | 'criteria.json' | 'tailoring-prompt.md' | 'filters.json'
 
 export interface ConfigFile {
   text: string
@@ -76,11 +84,11 @@ export class LocalConfigStore implements ConfigStore {
 
   async read(): Promise<IngestConfig> {
     const c = join(this.dir, 'companies.json')
-    const p = join(this.dir, 'profiles.json')
-    const [companies, profiles] = await Promise.all([readFile(c, 'utf8'), readFile(p, 'utf8')])
+    const p = await filtersPath(this.dir)
+    const [companies, filters] = await Promise.all([readFile(c, 'utf8'), readFile(p, 'utf8')])
     return parseConfig({
       companies: { label: c, text: companies },
-      profiles: { label: p, text: profiles },
+      filters: { label: p, text: filters },
     })
   }
 
@@ -136,13 +144,16 @@ export class GitHubConfigStore implements ConfigStore {
   }
 
   async read(): Promise<IngestConfig> {
-    const [companies, profiles] = await Promise.all([
+    const [companies, current] = await Promise.all([
       this.runner.getFile('config/companies.json'),
-      this.runner.getFile('config/profiles.json'),
+      this.runner.getOptionalFile(`config/${FILTERS_FILE}`),
     ])
+    // No filters.json yet: read the file under its old name.
+    const label = `config/${current ? FILTERS_FILE : LEGACY_FILTERS_FILE}`
+    const filters = current ?? (await this.runner.getFile(label))
     return parseConfig({
       companies: { label: 'config/companies.json', text: companies.text },
-      profiles: { label: 'config/profiles.json', text: profiles.text },
+      filters: { label, text: filters.text },
     })
   }
 

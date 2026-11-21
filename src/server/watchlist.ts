@@ -127,9 +127,9 @@ export const detectUrl = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<{ ok: boolean; message: string; ids: string[] }> => {
     try {
-      const { companies, profiles } = await (await store()).read()
+      const { companies, filters } = await (await store()).read()
       const watched = new Set(companies.map(boardKey))
-      const found = await detectFromUrl(deps(), data.url, profiles, data.name || undefined)
+      const found = await detectFromUrl(deps(), data.url, filters, data.name || undefined)
       if (found.length === 0) {
         return {
           ok: false,
@@ -198,10 +198,10 @@ export const rejectSuggestion = createServerFn({ method: 'POST' })
 export const mineHn = createServerFn({ method: 'POST' }).handler(
   async (): Promise<{ ok: boolean; message: string }> => {
     try {
-      const { companies, profiles } = await (await store()).read()
+      const { companies, filters } = await (await store()).read()
       const db = getDb()
       const skip = new Set([...companies.map(boardKey), ...decidedKeys(db)])
-      const result = await mineHiringThread(deps(), { profiles, skip })
+      const result = await mineHiringThread(deps(), { filters, skip })
       const saved = saveSuggestions(
         db,
         result.suggestions.map((s) =>

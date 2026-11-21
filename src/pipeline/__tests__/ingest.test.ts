@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { HttpClient } from '../http'
 import { HttpError } from '../http'
 import { runIngest } from '../ingest'
-import type { Company, Profile } from '../schema'
+import type { Company, Filter } from '../schema'
 
-const profile: Profile = {
+const profile: Filter = {
   id: 'fe',
   enabled: true,
   titleInclude: ['frontend', 'software engineer'],
@@ -55,13 +55,14 @@ function fakeHttp(): HttpClient {
 describe('runIngest', () => {
   it('fetches, normalizes, filters and reports per company', async () => {
     const result = await runIngest({
-      config: { companies, profiles: [profile] },
+      config: { companies, filters: [profile] },
       http: fakeHttp(),
       politeDelayMs: 0,
       runId: 'test-run',
     })
 
     expect(result.kept.map((j) => j.sourceJobId)).toEqual(['1'])
+    expect(result.kept[0].filterIds).toEqual(['fe'])
 
     const [good, broken, day] = result.report.companies
     expect(good).toMatchObject({
@@ -87,7 +88,7 @@ describe('runIngest', () => {
 
   it('only fetches the requested companies', async () => {
     const result = await runIngest({
-      config: { companies, profiles: [profile] },
+      config: { companies, filters: [profile] },
       http: fakeHttp(),
       only: ['brokenco'],
       politeDelayMs: 0,
@@ -101,7 +102,7 @@ describe('runIngest', () => {
   it('rejects unknown company slugs', async () => {
     await expect(
       runIngest({
-        config: { companies, profiles: [profile] },
+        config: { companies, filters: [profile] },
         http: fakeHttp(),
         only: ['nope'],
         politeDelayMs: 0,

@@ -2,9 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { isNull } from 'drizzle-orm'
-import type { z } from 'zod'
+import { z } from 'zod'
 
 import { jobs } from '#/db/schema'
+import { compareFilters, type FilterComparison } from '#/pipeline/filter-preview'
+import { createHttpClient } from '#/pipeline/http'
+import { runIngest } from '#/pipeline/ingest'
+import { FilterSchema, type Filter } from '#/pipeline/schema'
 import { CriteriaSchema, type Criteria } from '#/rank/criteria'
 import { rankingPreview, type RankingPreview } from '#/rank/preview'
 import { createScorer } from '#/rank/score'
@@ -17,6 +21,7 @@ import {
   getDb,
   rankingStatus,
   reloadCriteria,
+  reloadFilters,
   reloadPrompt,
   reloadResume,
 } from './db'
@@ -197,5 +202,74 @@ export async function savePrompt(text: string, version: string | null): Promise<
     }
   } catch (err) {
     return { ok: false, conflict: err instanceof ConfigConflictError, message: errorMessage(err) }
+  }
+}
+
+// ---------- Filters (config/filters.json, formerly profiles.json) ----------
+
+/** What a valid filters file looks like: unique ids and at least one enabled filter. */
+export const FiltersSchema = z
+  .array(FilterSchema)
+  .min(1, 'Add at least one filter')
+  .superRefine((filters, ctx) => {
+    if (!filters.some((f) => f.enabled)) {
+      ctx.addIssue({ code: 'custom', message: 'Turn on at least one filter, or no jobs come in' })
+    }
+    const seen = new Set<string>()
+    for (const [i, f] of filters.entries()) {
+      if (seen.has(f.id))
+        ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `Duplicate id "${f.id}"` })
+      seen.add(f.id)
+    }
+  })
+
+export async function loadFilters(): Promise<LoadResult<Filter[]>> {
+  try {
+    const store = await configStoreForApp()
+    const current = await store.readConfigFile('filters.json')
+    if (current) return await load('filters.json', FiltersSchema)
+    // Only the old profiles.json so far: edit its filters; saving creates filters.json.
+    const { filters } = await store.read()
+    return { ok: true, value: filters, version: null, where: store.describe }
+  } catch (err) {
+    return { ok: false, message: `Couldn't read your filters: ${errorMessage(err)}` }
+  }
+}
+
+export async function saveFilters(value: unknown, version: string | null): Promise<SaveResult> {
+  const r = await save(
+    'filters.json',
+    FiltersSchema,
+    value,
+    version,
+    'Update filters (via Lantern)',
+  )
+  if (r.ok) await reloadFilters()
+  return r
+}
+
+/**
+ * Fetches your watchlist's boards now (a dry run: nothing is written) and compares which jobs
+ * the saved filters and these draft filters would let in. Takes about 20–30 seconds.
+ */
+export async function previewFilters(
+  value: unknown,
+): Promise<
+  { ok: true; comparison: FilterComparison } | { ok: false; message: string; issues?: string[] }
+> {
+  const parsed = FiltersSchema.safeParse(value)
+  if (!parsed.success) {
+    return { ok: false, message: 'Fix the filters first.', issues: issueList(parsed.error) }
+  }
+  try {
+    const { companies, filters: saved } = await (await configStoreForApp()).read()
+    const result = await runIngest({
+      config: { companies, filters: parsed.data },
+      http: createHttpClient(),
+    })
+    const fetched = result.outcomes.map((o) => o.job)
+    return { ok: true, comparison: compareFilters(fetched, saved, parsed.data) }
+  } catch (err) {
+    return { ok: false, message: `Couldn't check the boards: ${errorMessage(err)}` }
   }
 }

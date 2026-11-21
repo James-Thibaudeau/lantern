@@ -1,11 +1,16 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
+import type { FilterComparison } from '#/pipeline/filter-preview'
+import type { Filter } from '#/pipeline/schema'
 import type { Criteria } from '#/rank/criteria'
 import type { Resume } from '#/tailor/resume'
 
 import {
   loadCriteria,
+  loadFilters,
+  previewFilters,
+  saveFilters,
   loadPrompt,
   loadResume,
   previewRanking,
@@ -72,3 +77,22 @@ export const tryPromptFn = createServerFn({ method: 'POST' })
     z.object({ jobId: z.string().min(1), text: z.string().min(1).max(20_000) }).parse(input),
   )
   .handler(({ data }): Promise<TryResult> => tryPrompt(data.jobId, data.text))
+
+export const getFiltersForEdit = createServerFn({ method: 'GET' }).handler(
+  (): Promise<LoadResult<Filter[]>> => loadFilters(),
+)
+
+export const saveFiltersFn = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => SaveInput.parse(input))
+  .handler(({ data }): Promise<SaveResult> => saveFilters(data.value, data.version))
+
+/** "Check against live boards": about 20–30 s; nothing is written. */
+export const previewFiltersFn = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => z.object({ value: z.unknown() }).parse(input))
+  .handler(
+    ({
+      data,
+    }): Promise<
+      { ok: true; comparison: FilterComparison } | { ok: false; message: string; issues?: string[] }
+    > => previewFilters(data.value),
+  )

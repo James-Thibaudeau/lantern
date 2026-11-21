@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { CriteriaEditor } from '#/components/ranking/CriteriaEditor'
@@ -7,19 +7,21 @@ import { getCriteriaForEdit } from '#/server/config-editor'
 
 export const Route = createFileRoute('/ranking')({
   loader: () => getCriteriaForEdit(),
+  // The editor keeps its own draft; Reload fetches the file itself.
+  staleTime: Infinity,
+  shouldReload: false,
   head: () => ({ meta: [{ title: 'Ranking · Lantern' }] }),
   component: RankingPage,
 })
 
 function RankingPage() {
-  const data = Route.useLoaderData()
-  const router = useRouter()
-  // Bumped after a reload, so the editor starts over from the freshly loaded criteria.
-  const [generation, setGeneration] = useState(0)
+  const first = Route.useLoaderData()
+  // Reload (after a conflict) reads the file again and starts the editor over from it.
+  const [{ data, generation }, setState] = useState({ data: first, generation: 0 })
 
   async function reload() {
-    await router.invalidate()
-    setGeneration((g) => g + 1)
+    const fresh = await getCriteriaForEdit()
+    setState((s) => ({ data: fresh, generation: s.generation + 1 }))
   }
 
   if (!data.ok) {

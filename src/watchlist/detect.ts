@@ -3,7 +3,7 @@ import { decodeHTML } from 'entities'
 import { widgetUrl } from '#/pipeline/adapters/workable'
 import { HttpError, USER_AGENT, mapLimit, type HttpClient } from '#/pipeline/http'
 import { runIngest } from '#/pipeline/ingest'
-import type { Ats, Company, Profile } from '#/pipeline/schema'
+import type { Ats, Company, Filter } from '#/pipeline/schema'
 
 /** A job board found in a URL or page. */
 export interface Board {
@@ -32,7 +32,7 @@ export interface Detection {
 export interface BoardCheck {
   ok: boolean
   openJobs: number
-  /** Jobs that pass your profiles today. */
+  /** Jobs that pass your filters today. */
   matchingJobs: number
   error?: string
 }
@@ -306,14 +306,14 @@ export function toCompany(board: Board, name: string): Company | null {
   }
 }
 
-/** Fetches a supported board and counts open jobs and jobs that pass the profiles. */
+/** Fetches a supported board and counts open jobs and jobs that pass the filters. */
 export async function checkBoard(
   http: HttpClient,
   company: Company,
-  profiles: Profile[],
+  filters: Filter[],
 ): Promise<BoardCheck> {
   const { report } = await runIngest({
-    config: { companies: [company], profiles },
+    config: { companies: [company], filters },
     http,
     politeDelayMs: 0,
   })
@@ -328,12 +328,12 @@ export async function checkBoard(
 export async function completeDetections(
   http: HttpClient,
   found: { board: Board; via: DetectedVia; name?: string }[],
-  profiles: Profile[],
+  filters: Filter[],
 ): Promise<Detection[]> {
   return mapLimit(found, 4, async ({ board, via, name }) => {
     const display = (await boardName(http, board)) ?? name ?? titleCase(board.slug)
     const company = toCompany(board, display)
-    const check = company ? await checkBoard(http, company, profiles) : undefined
+    const check = company ? await checkBoard(http, company, filters) : undefined
     return { board, via, name: display, check }
   })
 }
@@ -345,17 +345,17 @@ export async function completeDetections(
 export async function detectFromUrl(
   deps: DetectDeps,
   url: string,
-  profiles: Profile[],
+  filters: Filter[],
   name?: string,
 ): Promise<Detection[]> {
   const direct = parseBoardUrl(url)
-  if (direct) return completeDetections(deps.http, [{ board: direct, via: 'link', name }], profiles)
+  if (direct) return completeDetections(deps.http, [{ board: direct, via: 'link', name }], filters)
   const fromSite = await detectFromSite(deps, url, name)
   if (!fromSite) return []
   return completeDetections(
     deps.http,
     fromSite.boards.map((board) => ({ board, via: fromSite.via, name })),
-    profiles,
+    filters,
   )
 }
 

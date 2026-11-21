@@ -15,7 +15,7 @@ import {
 } from '#/pipeline/schema'
 import type { JobScore, Reason, ScorableJob } from '#/rank/score'
 
-import { getDb, rankingStatus, runSync, startupSync } from './db'
+import { filterLabels, getDb, rankingStatus, runSync, startupSync } from './db'
 
 /** What the jobs page needs per job (everything except the heavy HTML description). */
 export interface JobRow {
@@ -34,6 +34,8 @@ export interface JobRow {
   firstSeenAt: string
   closedAt: string | null
   status: JobStatus
+  /** Ids of the filters that kept this job (empty for jobs synced before this was recorded). */
+  filterIds: string[]
   /** The tailored resume version you applied with, if any. */
   appliedResumeId: number | null
   /** Null when there are no ranking criteria. */
@@ -56,6 +58,18 @@ export interface JobsData {
   lastRun: { runId: string; at: string; totals: z.infer<typeof RunTotals>['totals'] | null } | null
   /** Whether jobs are ranked, and with what criteria (one line for the UI). */
   ranking: { ranked: boolean; ok: boolean; message: string }
+  /** Your filters' ids and names, for the filter badge and the Jobs filter. */
+  filters: { id: string; label: string }[]
+}
+
+const FilterIds = z.array(z.string())
+
+function parseJsonSafe(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
 }
 
 function toRow(j: JobRowDb, score: ((job: ScorableJob) => JobScore) | null): JobRow {
@@ -82,6 +96,7 @@ function toRow(j: JobRowDb, score: ((job: ScorableJob) => JobScore) | null): Job
     firstSeenAt: j.firstSeenAt,
     closedAt: j.closedAt,
     appliedResumeId: j.appliedResumeId,
+    filterIds: FilterIds.catch([]).parse(parseJsonSafe(j.filterIds)),
     status: JobStatusSchema.catch('new').parse(j.status),
     score: s?.score ?? null,
     reasons: s?.reasons ?? [],
@@ -128,6 +143,7 @@ export const getJobs = createServerFn({ method: 'GET' })
       jobs: rows.map((j) => toRow(j, ranking.score)),
       lastRun: latest ? { runId: latest.runId, at: latest.at, totals } : null,
       ranking: { ranked: ranking.score !== null, ok: ranking.ok, message: ranking.message },
+      filters: filterLabels(),
     }
   })
 

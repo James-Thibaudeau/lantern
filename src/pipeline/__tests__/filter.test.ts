@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { createFilter } from '../filter'
-import type { Eligibility, Profile } from '../schema'
+import type { Eligibility, Filter } from '../schema'
 
-const frontend: Profile = {
+const frontend: Filter = {
   id: 'frontend',
   enabled: true,
   titleInclude: ['frontend', 'front-end', 'software engineer', 'engineer'],
@@ -22,7 +22,7 @@ describe('createFilter', () => {
   it('keeps a matching title with an allowed eligibility', () => {
     expect(filter(job('Senior Frontend Engineer'))).toEqual({
       keep: true,
-      profileIds: ['frontend'],
+      filterIds: ['frontend'],
     })
   })
 
@@ -33,7 +33,7 @@ describe('createFilter', () => {
   it('matches whole words only: "intern" does not exclude "International"', () => {
     expect(filter(job('International Payments Engineer'))).toEqual({
       keep: true,
-      profileIds: ['frontend'],
+      filterIds: ['frontend'],
     })
   })
 
@@ -68,8 +68,8 @@ describe('createFilter', () => {
     expect(filter(job('Account Executive'))).toEqual({ keep: false, reason: 'title' })
   })
 
-  it('ignores disabled profiles', () => {
-    const disabled: Profile = {
+  it('ignores disabled filters', () => {
+    const disabled: Filter = {
       ...frontend,
       id: 'off',
       enabled: false,
@@ -86,8 +86,8 @@ describe('createFilter', () => {
     })
   })
 
-  it('lists every enabled profile that matches', () => {
-    const backend: Profile = {
+  it('lists every enabled filter that matches', () => {
+    const backend: Filter = {
       id: 'backend',
       enabled: true,
       titleInclude: ['engineer'],
@@ -97,16 +97,16 @@ describe('createFilter', () => {
     const f = createFilter([frontend, backend])
     expect(f(job('Senior Frontend Engineer'))).toEqual({
       keep: true,
-      profileIds: ['frontend', 'backend'],
+      filterIds: ['frontend', 'backend'],
     })
     expect(f(job('Senior Frontend Engineer', 'unknown'))).toEqual({
       keep: true,
-      profileIds: ['backend'],
+      filterIds: ['backend'],
     })
   })
 
-  it('an exclude in one profile does not block another profile', () => {
-    const managers: Profile = {
+  it('an exclude in one filter does not block another filter', () => {
+    const managers: Filter = {
       id: 'managers',
       enabled: true,
       titleInclude: ['engineering manager'],
@@ -114,6 +114,6 @@ describe('createFilter', () => {
       allowedEligibility: ['remote_canada_ok'],
     }
     const f = createFilter([frontend, managers])
-    expect(f(job('Engineering Manager'))).toEqual({ keep: true, profileIds: ['managers'] })
+    expect(f(job('Engineering Manager'))).toEqual({ keep: true, filterIds: ['managers'] })
   })
 })

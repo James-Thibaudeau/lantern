@@ -43,6 +43,8 @@ const JobsSearch = z.object({
   job: z.string().optional().catch(undefined),
   eligibility: z.enum(ELIGIBILITY).optional().catch(undefined),
   company: z.string().optional().catch(undefined),
+  /** A filter id: only jobs that filter let in. */
+  filter: z.string().optional().catch(undefined),
   q: z.string().optional().catch(undefined),
   closed: z.boolean().optional().catch(undefined),
   /** Defaults to score when there are ranking criteria, newest otherwise. */
@@ -64,6 +66,7 @@ export const Route = createFileRoute('/jobs')({
 function matches(job: JobRow, search: JobsSearch): boolean {
   if (search.eligibility && job.eligibility !== search.eligibility) return false
   if (search.company && job.companySlug !== search.company) return false
+  if (search.filter && !job.filterIds.includes(search.filter)) return false
   if (search.q) {
     const q = search.q.toLowerCase()
     if (!`${job.title} ${job.company} ${job.locationText}`.toLowerCase().includes(q)) return false
@@ -91,7 +94,7 @@ function isTyping(target: EventTarget | null): boolean {
 const DAY_MS = 24 * 60 * 60 * 1000
 
 function JobsPage() {
-  const { jobs: loaded, lastRun, ranking } = Route.useLoaderData()
+  const { jobs: loaded, lastRun, ranking, filters } = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const router = useRouter()
@@ -212,7 +215,7 @@ function JobsPage() {
     )
   }
 
-  const filtered = Boolean(search.eligibility || search.company || search.q)
+  const filtered = Boolean(search.eligibility || search.company || search.q || search.filter)
 
   return (
     <div className="flex h-full flex-col">
@@ -274,6 +277,21 @@ function JobsPage() {
               </option>
             ))}
           </select>
+          {filters.length > 1 && (
+            <select
+              aria-label="Filter by filter"
+              value={search.filter ?? ''}
+              onChange={(e) => setSearch({ filter: e.target.value || undefined })}
+              className={`min-w-0 ${selectClass}`}
+            >
+              <option value="">All filters</option>
+              {filters.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          )}
           {ranking.ranked && (
             <select
               aria-label="Sort jobs"
@@ -300,7 +318,12 @@ function JobsPage() {
             <button
               type="button"
               onClick={() =>
-                setSearch({ q: undefined, eligibility: undefined, company: undefined })
+                setSearch({
+                  q: undefined,
+                  eligibility: undefined,
+                  company: undefined,
+                  filter: undefined,
+                })
               }
               className="text-sm text-muted hover:text-ink hover:underline"
             >
@@ -368,6 +391,7 @@ function JobsPage() {
             <JobDetail
               key={selected.id}
               job={selected}
+              filterLabels={filters}
               onStatus={(s) => void changeStatus(selected, s)}
               onBack={() => select(undefined)}
             />

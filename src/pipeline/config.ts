@@ -1,16 +1,16 @@
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { z } from 'zod'
 
 import { parseJsonFile } from './json-file'
-import { CompanySchema, ProfileSchema, type Company, type Profile } from './schema'
+import { CompanySchema, FilterSchema, type Company, type Filter } from './schema'
 
 export { parseJsonFile }
 
 export interface IngestConfig {
   companies: Company[]
-  profiles: Profile[]
+  filters: Filter[]
 }
 
 /** Parses companies.json and checks slugs are unique. */
@@ -24,17 +24,23 @@ export function parseCompanies(label: string, text: string): Company[] {
   return companies
 }
 
-/** Parses and checks companies.json and profiles.json, wherever they were read from. */
+/** The filters file, and the name it had before (still read when there's no filters.json). */
+export const FILTERS_FILE = 'filters.json'
+export const LEGACY_FILTERS_FILE = 'profiles.json'
+
+/** Parses and checks companies.json and filters.json, wherever they were read from. */
 export function parseConfig(files: {
   companies: { label: string; text: string }
-  profiles: { label: string; text: string }
+  filters: { label: string; text: string }
 }): IngestConfig {
   const companies = parseCompanies(files.companies.label, files.companies.text)
-  const profiles = parseJsonFile(files.profiles.label, files.profiles.text, z.array(ProfileSchema))
-  if (!profiles.some((p) => p.enabled)) {
-    throw new Error('profiles.json has no enabled profile, so every job would be filtered out')
+  const filters = parseJsonFile(files.filters.label, files.filters.text, z.array(FilterSchema))
+  if (!filters.some((p) => p.enabled)) {
+    throw new Error(
+      `${files.filters.label} has no enabled filter, so every job would be filtered out`,
+    )
   }
-  return { companies, profiles }
+  return { companies, filters }
 }
 
 async function readText(path: string): Promise<string> {
@@ -46,12 +52,23 @@ async function readText(path: string): Promise<string> {
   }
 }
 
+/** filters.json, or profiles.json when there's no filters.json yet. */
+export async function filtersPath(dir: string): Promise<string> {
+  const current = join(dir, FILTERS_FILE)
+  try {
+    await access(current)
+    return current
+  } catch {
+    return join(dir, LEGACY_FILTERS_FILE)
+  }
+}
+
 export async function loadConfig(dir: string): Promise<IngestConfig> {
   const companiesPath = join(dir, 'companies.json')
-  const profilesPath = join(dir, 'profiles.json')
+  const filtersFile = await filtersPath(dir)
   return parseConfig({
     companies: { label: companiesPath, text: await readText(companiesPath) },
-    profiles: { label: profilesPath, text: await readText(profilesPath) },
+    filters: { label: filtersFile, text: await readText(filtersFile) },
   })
 }
 

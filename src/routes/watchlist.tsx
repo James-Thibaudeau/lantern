@@ -117,7 +117,7 @@ function WatchlistPage() {
           Suggestions
         </SectionTitle>
         <p className="mb-3 text-sm text-muted">
-          Sorted by how many of their open jobs pass your profile today. “Guessed” boards were found
+          Sorted by how many of their open jobs pass your filters today. “Guessed” boards were found
           by trying the company name, so open the board to make sure it’s the right company.
         </p>
         {suggestions.length === 0 ? (

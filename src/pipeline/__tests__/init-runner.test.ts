@@ -20,12 +20,12 @@ process.env.GIT_COMMITTER_EMAIL ??= 'test@example.com'
 
 describe('runner-template', () => {
   it('has example configs that load', async () => {
-    // loadConfig wants companies.json / profiles.json, so check the examples via a copy.
+    // loadConfig wants companies.json / filters.json, so check the examples via a copy.
     const dir = join(await mkdtemp(join(tmpdir(), 'lantern-init-')), 'runner')
     await initRunner({ name: 'runner', dir, localOnly: true, log: () => {} })
     const config = await loadConfig(join(dir, 'config'))
     expect(config.companies.length).toBeGreaterThan(0)
-    expect(config.profiles.some((p) => p.enabled)).toBe(true)
+    expect(config.filters.some((p) => p.enabled)).toBe(true)
     const criteria = await new LocalConfigStore(join(dir, 'config')).readCriteria()
     expect(criteria?.signals.length).toBeGreaterThan(0)
   })
@@ -56,7 +56,7 @@ describe('initRunner (local only)', () => {
     expect((await readdir(join(dir, 'config'))).toSorted()).toEqual([
       'companies.json',
       'criteria.json',
-      'profiles.json',
+      'filters.json',
       'resume.json',
     ])
     expect(await readdir(join(dir, '.github', 'workflows'))).toEqual(['run.yml'])

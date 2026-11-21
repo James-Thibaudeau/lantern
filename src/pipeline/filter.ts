@@ -1,18 +1,18 @@
-import type { Job, Profile } from './schema'
+import type { Job, Filter } from './schema'
 import { phraseMatcher } from './text'
 
 export type FilterResult =
-  | { keep: true; profileIds: string[] }
+  | { keep: true; filterIds: string[] }
   | { keep: false; reason: 'title' | 'eligibility' }
 
 /**
- * The early filter that runs in the Action. A job is kept if at least one enabled profile
+ * The early filter that runs in the Action. A job is kept if at least one enabled filter
  * matches its title (an include phrase, no exclude phrase) and allows its eligibility.
  */
 export function createFilter(
-  profiles: Profile[],
+  filters: Filter[],
 ): (job: Pick<Job, 'title' | 'eligibility'>) => FilterResult {
-  const compiled = profiles
+  const compiled = filters
     .filter((p) => p.enabled)
     .map((p) => ({
       id: p.id,
@@ -26,6 +26,6 @@ export function createFilter(
     if (titleMatches.length === 0) return { keep: false, reason: 'title' }
     const matches = titleMatches.filter((p) => p.allowed.has(job.eligibility))
     if (matches.length === 0) return { keep: false, reason: 'eligibility' }
-    return { keep: true, profileIds: matches.map((p) => p.id) }
+    return { keep: true, filterIds: matches.map((p) => p.id) }
   }
 }

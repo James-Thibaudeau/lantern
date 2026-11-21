@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { parseJsonFile } from '#/pipeline/json-file'
 import { EligibilitySchema } from '#/pipeline/schema'
 
-// criteria.json lives in the private runner repo, next to profiles.json. Objects are strict,
+// criteria.json lives in the private runner repo, next to filters.json. Objects are strict,
 // so a typo like "weigth" is reported instead of silently ignored.
 
 /** Where a phrase is looked for. `any` is the title or the description. */

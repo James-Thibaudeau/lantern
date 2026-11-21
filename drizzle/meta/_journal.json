@@ -29,6 +29,13 @@
       "when": 1795189359686,
       "tag": "0003_tailoring_prompt",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795291849857,
+      "tag": "0004_job_filter_ids",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 import { HttpError, type HttpClient } from '../../pipeline/http'
-import type { Profile } from '../../pipeline/schema'
+import type { Filter } from '../../pipeline/schema'
 
 /** The Ashby fixture from the pipeline tests (Wealthsimple, 4 listed jobs). */
 export function ashbyFixture(): { jobs: unknown[] } {
@@ -15,7 +15,7 @@ export function ashbyFixture(): { jobs: unknown[] } {
  * trader), one "Remote (US)" designer and one hybrid Toronto assistant. This profile keeps
  * the two Canadian remote jobs.
  */
-export const profile: Profile = {
+export const profile: Filter = {
   id: 'test',
   enabled: true,
   titleInclude: ['manager', 'trader', 'designer'],

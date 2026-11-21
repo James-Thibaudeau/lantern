@@ -132,7 +132,7 @@ describe('mineHiringThread', () => {
     const d = deps()
     const log = vi.fn<(line: string) => void>()
     const res = await mineHiringThread(d, {
-      profiles: [profile],
+      filters: [profile],
       skip: new Set(['greenhouse:beta']),
       log,
     })
@@ -170,7 +170,7 @@ describe('mineHiringThread', () => {
 
   it('reads a given thread without searching', async () => {
     const d = deps()
-    const res = await mineHiringThread(d, { threadId: '901', profiles: [profile], skip: new Set() })
+    const res = await mineHiringThread(d, { threadId: '901', filters: [profile], skip: new Set() })
     expect(d.http.calls.some((u) => u.includes('search_by_date'))).toBe(false)
     expect(res.suggestions.map((s) => s.board.slug)).toEqual(['acme', 'beta'])
   })

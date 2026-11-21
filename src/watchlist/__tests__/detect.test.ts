@@ -316,7 +316,7 @@ describe('detectFromSite', () => {
 })
 
 describe('checkBoard / completeDetections', () => {
-  it('counts open jobs and jobs that pass the profiles', async () => {
+  it('counts open jobs and jobs that pass the filters', async () => {
     const http = fakeHttp(boardRoutes())
     await expect(
       checkBoard(http, { name: 'Wealthsimple', ats: 'ashby', slug: 'wealthsimple' }, [profile]),

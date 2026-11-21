@@ -39,7 +39,7 @@ init-runner creates your private runner repo from runner-template/ (default fold
 ../<repo-name>) and pushes it to GitHub with the gh CLI. --local-only skips GitHub.
 
 ingest options:
-  --config <dir>       Folder with companies.json and profiles.json (default: config)
+  --config <dir>       Folder with companies.json and filters.json (default: config)
   --out <dir>          Where to write jobs.jsonl, open.json, report.json (default: out)
   --company <slug>     Only fetch this company. Repeatable.
   --companies <a,b>    Same, comma-separated (what the workflow input passes).
@@ -74,7 +74,7 @@ async function initRunnerCommand(argv: string[]) {
   const { dir } = await initRunner({ name, dir: values.dir, localOnly: values['local-only'] })
   console.log(`
 Next:
-  1. Edit ${dir}/config/companies.json and profiles.json, then commit and push.
+  1. Edit ${dir}/config/companies.json and filters.json, then commit and push.
   2. Try a run: gh workflow run run.yml --repo <you>/${name} -f dryRun=true`)
   return 0
 }

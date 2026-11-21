@@ -13,7 +13,7 @@ flowchart TB
   boards["Company job boards<br/>Greenhouse · Lever · Ashby"]
 
   subgraph runner["Private runner repo"]
-    config["config/<br/>companies.json<br/>profiles.json"]
+    config["config/<br/>companies.json<br/>filters.json"]
     ingest["ingest.yml@v1, daily<br/>fetch<br/>→ normalize<br/>→ location rules<br/>→ title filter<br/>→ diff vs. last run"]
     state[("Seen-jobs state<br/>Actions cache")]
     artifact[/"Artifact<br/>jobs.jsonl<br/>open.json<br/>report.json"/]
@@ -39,7 +39,7 @@ flowchart TB
 - **Rules first, LLM later.** Location eligibility (Canada on-site, hybrid, remote-OK, US-only and so on) is decided by rules in the Action, using structured fields first and location text second. The few jobs the rules can't place are kept and marked `unknown`, for a local LLM pass to resolve. No API keys ever go into the Action.
 - **Incremental and safe to repeat.** The Action keeps a small "seen jobs" state in its cache and sends only new and changed jobs. `open.json` lists every currently open job for companies that were fetched completely, so closed jobs can be detected without a failed fetch ever closing anything.
 - **Idempotent sync.** Sync applies each run in one SQLite transaction, oldest first: upsert new and changed jobs, close jobs a complete fetch no longer lists, reopen ones that come back, and flag runs whose results were missed. Running it twice changes nothing, and it never touches your own fields (status, notes).
-- **Public code, private data.** This repo holds only code. Your watchlist, profiles, logs and results live in your own private runner repo, which calls this repo's reusable workflow at a pinned tag.
+- **Public code, private data.** This repo holds only code. Your watchlist, filters, logs and results live in your own private runner repo, which calls this repo's reusable workflow at a pinned tag.
 - **Polite by default.** At most 4 companies at once, a pause between them, timeouts, retries with backoff, and a plain User-Agent.
 
 ## Try it locally
@@ -63,7 +63,7 @@ pnpm dev                                               # then open http://localh
 pnpm cli init-runner my-lantern-runner
 ```
 
-This creates a **private** repo from [`runner-template/`](runner-template) and pushes it with the GitHub CLI. Edit its `config/companies.json` and `config/profiles.json`, and its workflow runs every morning. See the [runner README](runner-template/README.md) for the config format and manual runs.
+This creates a **private** repo from [`runner-template/`](runner-template) and pushes it with the GitHub CLI. Edit its `config/companies.json` and `config/filters.json`, and its workflow runs every morning. See the [runner README](runner-template/README.md) for the config format and manual runs.
 
 Then point the app at it: copy `.env.example` to `.env` and set `LANTERN_RUNNER_REPO`. For the token, create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for the runner repo only, with **Actions** read and write (sync, Run now) and **Contents** read and write (the watchlist), and set `LANTERN_GITHUB_TOKEN`. (Without one, sync falls back to your `gh` CLI login.)
 
@@ -84,16 +84,20 @@ pnpm cli hn-suggest                                   # companies from HN's late
 pnpm cli suggestions                                  # then: suggestions accept|reject <id>
 ```
 
-- **`detect-ats`** reads a board link directly (Greenhouse, Lever including EU-hosted boards, Ashby, Workable and Recruitee; Workday, BambooHR and SmartRecruiters are recognized but can't be read: Workday's career sites block scripted clients). For a company's own site, it looks for a board linked in the page, then tries the company name as a slug on each board. Every result is checked against the real API: how many jobs are open, and how many pass your profile today.
+- **`detect-ats`** reads a board link directly (Greenhouse, Lever including EU-hosted boards, Ashby, Workable and Recruitee; Workday, BambooHR and SmartRecruiters are recognized but can't be read: Workday's career sites block scripted clients). For a company's own site, it looks for a board linked in the page, then tries the company name as a slug on each board. Every result is checked against the real API: how many jobs are open, and how many pass your filters today.
 - **`hn-suggest`** reads the latest HN "Who is hiring?" thread, keeps posts that mention Canada or remote work, finds each company's board the same way, and saves the new ones as suggestions, sorted by matching jobs. Companies you've accepted or rejected aren't suggested again.
 - **Guessed boards** are labelled, since another company can own the same slug. Greenhouse reports a board's company name, so a guessed Greenhouse board whose name doesn't fit is dropped; for Ashby and Lever, open the board to check.
 - The **`/watchlist`** page does all of this in the app: add from a URL, check HN, and accept or reject suggestions. Accepting commits one line to `config/companies.json` in your runner repo (the token needs Contents read/write); the next run picks it up. Every command also takes `--config <dir>` to use a local folder instead.
+
+## Filters
+
+Filters decide which jobs come in. Each has title phrases to include and exclude, and the locations it accepts; a job is kept when any enabled filter keeps it. They live in `config/filters.json` (called `profiles.json` in older runners, which is still read until `filters.json` exists). Edit them on the **Filters** page: **Check against live boards** fetches your watchlist now and shows which jobs the change would add or drop before you save. Each job records the filters that let it in, shown as a badge in the job pane and as a filter on the Jobs page when you have more than one.
 
 ## Ranking
 
 `/jobs` lists the best matches first, scored by `config/criteria.json` in your runner repo. Edit it on the **Ranking** page, which previews how each change moves your top jobs before you save; saving commits the file and re-ranks straight away. Scoring is plain rules, so every point shows up as a reason when you open a job:
 
-- **`signals`**: `{ label, phrases[], weight, in? }`. If any phrase matches, `weight` is added once. Phrases are whole words, ignoring case, like the profile filter. `in` is `title`, `description`, `location` (the posting's location text, for a city) or `any` (title or description, the default). Use negative weights to push jobs down.
+- **`signals`**: `{ label, phrases[], weight, in? }`. If any phrase matches, `weight` is added once. Phrases are whole words, ignoring case, like the title filters. `in` is `title`, `description`, `location` (the posting's location text, for a city) or `any` (title or description, the default). Use negative weights to push jobs down.
 - **`dealbreakers`**: `{ label, phrases[], in? }`. A match sinks the job to the bottom of the list, dimmed and labelled.
 - **`eligibility`**: points per location type, for example `{ "remote_canada_ok": 10, "canada_hybrid": 4 }`.
 - **`salary`**: `{ currency, floor, belowFloor }`. Adds `belowFloor` (0 or less) when an annual salary in that currency tops out below `floor`. A missing salary is neutral.

@@ -54,14 +54,21 @@ export const JOB_STATUS = ['new', 'interested', 'applied', 'dismissed'] as const
 export const JobStatusSchema = z.enum(JOB_STATUS)
 export type JobStatus = z.infer<typeof JobStatusSchema>
 
-export const ProfileSchema = z.object({
+/**
+ * A filter decides which jobs come in: titles to include and exclude, and the locations it
+ * accepts. A job is kept when any enabled filter keeps it. (filters.json; called profiles.json
+ * before, which is still read when there's no filters.json.)
+ */
+export const FilterSchema = z.object({
   id: z.string().min(1),
+  /** Shown in the app, e.g. "Frontend / web platform". Defaults to the id. */
+  label: z.string().min(1).optional(),
   enabled: z.boolean(),
   titleInclude: z.array(z.string().min(1)).min(1),
   titleExclude: z.array(z.string().min(1)).default([]),
   allowedEligibility: z.array(EligibilitySchema).min(1),
 })
-export type Profile = z.infer<typeof ProfileSchema>
+export type Filter = z.infer<typeof FilterSchema>
 
 // ---------- Normalized job ----------
 
@@ -116,5 +123,7 @@ export const JobSchema = z.object({
   updatedAt: z.iso.datetime({ offset: true }).nullable(),
   /** Changes when anything a person would care about changes. */
   contentHash: z.string(),
+  /** Ids of the filters that kept this job; empty for jobs from before filters were recorded. */
+  filterIds: z.array(z.string()).default([]),
 })
 export type Job = z.infer<typeof JobSchema>

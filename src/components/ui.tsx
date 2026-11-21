@@ -63,14 +63,18 @@ const BADGE_TONE: Record<BadgeTone, string> = {
 export function Badge({
   tone = 'neutral',
   className = '',
+  title,
   children,
 }: {
   tone?: BadgeTone
   className?: string
+  /** Tooltip. */
+  title?: string
   children: ReactNode
 }) {
   return (
     <span
+      title={title}
       className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${BADGE_TONE[tone]} ${className}`}
     >
       {children}

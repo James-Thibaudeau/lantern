@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { formatCompanies, parseCompanies } from '../../pipeline/config'
-import type { Company, Profile } from '../../pipeline/schema'
+import type { Company, Filter } from '../../pipeline/schema'
 import { GitHubAuthError, GitHubConflictError, GitHubRunner } from '../../sync/github'
 import { GitHubConfigStore, LocalConfigStore } from '../runner-config'
 
@@ -15,7 +15,7 @@ const COMPANIES_TEXT =
   '  { "name": "Fullscript", "ats": "lever", "slug": "fullscript" }\n' +
   ']\n'
 
-const PROFILES: Profile[] = [
+const PROFILES: Filter[] = [
   {
     id: 'fe',
     enabled: true,
@@ -87,12 +87,20 @@ describe('LocalConfigStore', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  it('reads companies and profiles', async () => {
+  it('reads companies and filters', async () => {
     const store = new LocalConfigStore(dir)
     expect(store.describe).toBe(`${dir} (local folder)`)
     const config = await store.read()
     expect(config.companies.map((c) => c.slug)).toEqual(['wealthsimple', 'fullscript'])
-    expect(config.profiles).toEqual(PROFILES)
+    expect(config.filters).toEqual(PROFILES)
+  })
+
+  it('prefers filters.json over profiles.json, and names the file it read in errors', async () => {
+    const store = new LocalConfigStore(dir)
+    await writeFile(join(dir, 'filters.json'), JSON.stringify([{ ...PROFILES[0], enabled: false }]))
+    await expect(store.read()).rejects.toThrow(`${join(dir, 'filters.json')} has no enabled filter`)
+    await writeFile(join(dir, 'filters.json'), JSON.stringify([{ ...PROFILES[0], id: 'new' }]))
+    expect((await store.read()).filters.map((f) => f.id)).toEqual(['new'])
   })
 
   it('appends a new company as one line', async () => {
@@ -136,8 +144,18 @@ describe('LocalConfigStore', () => {
   })
 })
 
-function fakeRunner(files: { text: string; sha: string }[], putErrors: Error[] = []) {
+function fakeRunner(
+  files: { text: string; sha: string }[],
+  putErrors: Error[] = [],
+  filtersJson: string | null = null,
+) {
   let reads = 0
+  const getOptionalFile = vi.fn<(path: string) => Promise<{ text: string; sha: string } | null>>(
+    async (path: string) =>
+      path === 'config/filters.json' && filtersJson !== null
+        ? { text: filtersJson, sha: 'f1' }
+        : null,
+  )
   const getFile = vi.fn<(path: string) => Promise<{ text: string; sha: string }>>(
     async (path: string) => {
       if (path === 'config/profiles.json') return { text: JSON.stringify(PROFILES), sha: 'p1' }
@@ -152,7 +170,7 @@ function fakeRunner(files: { text: string; sha: string }[], putErrors: Error[] =
     const err = putErrors.shift()
     if (err) throw err
   })
-  return { getFile, putFile }
+  return { getFile, getOptionalFile, putFile }
 }
 
 function runnerWith(respond: (url: string, init: RequestInit) => Response) {
@@ -170,7 +188,17 @@ describe('GitHubConfigStore', () => {
     expect(store.describe).toBe('me/runner (GitHub)')
     const config = await store.read()
     expect(config.companies).toHaveLength(2)
-    expect(config.profiles).toEqual(PROFILES)
+    // No filters.json yet: profiles.json is read instead.
+    expect(config.filters).toEqual(PROFILES)
+    expect(runner.getFile).toHaveBeenCalledWith('config/profiles.json')
+  })
+
+  it('reads filters.json when it exists', async () => {
+    const filters = [{ ...PROFILES[0], id: 'from-filters-json' }]
+    const runner = fakeRunner([{ text: COMPANIES_TEXT, sha: 'c1' }], [], JSON.stringify(filters))
+    const config = await new GitHubConfigStore(runner as never, 'me/runner').read()
+    expect(config.filters.map((f) => f.id)).toEqual(['from-filters-json'])
+    expect(runner.getFile).not.toHaveBeenCalledWith('config/profiles.json')
   })
 
   it('commits the formatted file with the sha it read', async () => {

@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { mentionsCanada } from '#/pipeline/eligibility'
 import { mapLimit } from '#/pipeline/http'
-import type { Profile } from '#/pipeline/schema'
+import type { Filter } from '#/pipeline/schema'
 
 import {
   boardKey,
@@ -150,7 +150,7 @@ export interface MineResult {
  */
 export async function mineHiringThread(
   deps: DetectDeps,
-  opts: { threadId?: string; profiles: Profile[]; skip: Set<string>; log?: (line: string) => void },
+  opts: { threadId?: string; filters: Filter[]; skip: Set<string>; log?: (line: string) => void },
 ): Promise<MineResult> {
   const log = opts.log ?? (() => {})
   const threadId = opts.threadId ?? (await latestHiringThread(deps)).id
@@ -184,7 +184,7 @@ export async function mineHiringThread(
   log(`${unique.size} new boards found; checking them`)
 
   const found = [...unique.values()]
-  const checked = await completeDetections(deps.http, found, opts.profiles)
+  const checked = await completeDetections(deps.http, found, opts.filters)
   const suggestions = checked
     .map((d, i) => Object.assign(d, { post: found[i].post }))
     // A guessed slug with no open jobs is no evidence the board is this company's.

@@ -30,10 +30,13 @@ function Kbd({ children }: { children: string }) {
 /** The selected job: what it is, why it scored what it did, and what you've decided. */
 export function JobDetail({
   job,
+  filterLabels,
   onStatus,
   onBack,
 }: {
   job: JobRow
+  /** Your filters' names, to label which ones let this job in. */
+  filterLabels: { id: string; label: string }[]
   /** Toggles: choosing the job's current status moves it back to the inbox. */
   onStatus: (status: Exclude<JobStatus, 'new'>) => void
   onBack: () => void
@@ -57,6 +60,11 @@ export function JobDetail({
           </h2>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted">
             <EligibilityBadge eligibility={job.eligibility} />
+            {job.filterIds.map((id) => (
+              <Badge key={id} title="The filter that let this job in">
+                {filterLabels.find((f) => f.id === id)?.label ?? id}
+              </Badge>
+            ))}
             {job.closedAt && <Badge>Closed {formatDate(job.closedAt)}</Badge>}
             <span>{job.locationText || 'No location given'}</span>
             {salary && <span className="text-ink tabular-nums">{salary}</span>}
