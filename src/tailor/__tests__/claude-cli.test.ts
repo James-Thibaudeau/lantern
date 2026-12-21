@@ -11,6 +11,7 @@ import {
   claudeArgs,
   mainModel,
   parseClaudeOutput,
+  resolveClaudeBin,
 } from '../claude-cli'
 
 function cliJson(fields: Record<string, unknown>): string {
@@ -211,6 +212,36 @@ process.exit(1)`,
     const err = await callClaude({ ...base, bin }).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ClaudeCliError)
     expect(String(err)).toMatch(/wasn't found.*LANTERN_CLAUDE_BIN/)
+  })
+})
+
+describe('resolveClaudeBin', () => {
+  let dir: string
+  let installed: string
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'lantern-resolve-'))
+    installed = join(dir, 'claude')
+    await writeFile(installed, '#!/bin/sh\n')
+    await chmod(installed, 0o755)
+  })
+
+  it('prefers LANTERN_CLAUDE_BIN', () => {
+    expect(resolveClaudeBin({ LANTERN_CLAUDE_BIN: '/x/claude', PATH: dir }, [installed])).toBe(
+      '/x/claude',
+    )
+  })
+
+  it("uses 'claude' when it's on PATH", () => {
+    expect(resolveClaudeBin({ PATH: dir }, [])).toBe('claude')
+  })
+
+  it('falls back to a standard install location when PATH lacks it', () => {
+    const missing = join(dir, 'nope', 'claude')
+    expect(resolveClaudeBin({ PATH: '/nonexistent' }, [missing, installed])).toBe(installed)
+  })
+
+  it("returns plain 'claude' when nothing is found", () => {
+    expect(resolveClaudeBin({ PATH: '/nonexistent' }, [join(dir, 'nope')])).toBe('claude')
   })
 })
 

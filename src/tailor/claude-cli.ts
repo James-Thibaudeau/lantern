@@ -1,4 +1,7 @@
 import { spawn } from 'node:child_process'
+import { accessSync, constants } from 'node:fs'
+import { homedir } from 'node:os'
+import { delimiter, join } from 'node:path'
 
 import { z } from 'zod'
 
@@ -19,7 +22,7 @@ export interface ClaudeCallOptions {
   effort?: string
   /** Defaults to 180 s. */
   timeoutMs?: number
-  /** Defaults to LANTERN_CLAUDE_BIN, then 'claude' on PATH. */
+  /** Defaults to LANTERN_CLAUDE_BIN, then 'claude' on PATH or in a standard install location. */
   bin?: string
 }
 
@@ -44,6 +47,43 @@ export class ClaudeCliError extends Error {
 }
 
 const DEFAULT_TIMEOUT_MS = 180_000
+
+function isExecutable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Where installers put the CLI. The native installer uses ~/.local/bin, which a server started
+ * from a GUI app or a non-login shell often doesn't have on PATH.
+ */
+export function fallbackClaudePaths(home = homedir()): string[] {
+  return [
+    join(home, '.local', 'bin', 'claude'),
+    join(home, '.claude', 'local', 'claude'),
+    '/opt/homebrew/bin/claude',
+    '/usr/local/bin/claude',
+  ]
+}
+
+/**
+ * The CLI to run: LANTERN_CLAUDE_BIN when set, else 'claude' from PATH, else the first standard
+ * install location that exists. Falls back to plain 'claude' so a miss reports ENOENT as before.
+ */
+export function resolveClaudeBin(
+  env: NodeJS.ProcessEnv = process.env,
+  candidates = fallbackClaudePaths(),
+): string {
+  if (env.LANTERN_CLAUDE_BIN) return env.LANTERN_CLAUDE_BIN
+  for (const dir of (env.PATH ?? '').split(delimiter)) {
+    if (dir && isExecutable(join(dir, 'claude'))) return 'claude'
+  }
+  return candidates.find(isExecutable) ?? 'claude'
+}
 
 /**
  * CLI arguments for one structured call. No --bare: bare mode only accepts API keys and
@@ -186,7 +226,7 @@ export function parseClaudeOutput(stdout: string): Omit<ClaudeCallResult, 'durat
  * errors but still prints its JSON, which carries the more useful message.
  */
 export async function callClaude(o: ClaudeCallOptions): Promise<ClaudeCallResult> {
-  const bin = o.bin ?? process.env.LANTERN_CLAUDE_BIN ?? 'claude'
+  const bin = o.bin ?? resolveClaudeBin()
   const timeoutMs = o.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const args = claudeArgs({
     system: o.system,

@@ -121,7 +121,7 @@ The instructions Claude follows are editable too: **Resume → Tailoring prompt*
 
 You review each change (accept or revert), with a live preview. **Open** shows the resume as its own page to print to PDF (⌘P), and **Download HTML** saves it as a standalone file. Each run is kept as a version, and marking a job Applied records which version you used.
 
-It runs the [Claude Code](https://code.claude.com) CLI (`claude -p`) on your Claude subscription, not the API: install it and sign in once with `claude auth login`. Lantern removes `ANTHROPIC_API_KEY` from the CLI's environment so it never bills an API key. Settings in `.env`: `LANTERN_CLAUDE_BIN` (default `claude`), `LANTERN_TAILOR_MODEL` (default `opus`), `LANTERN_TAILOR_EFFORT` (default `medium`).
+It runs the [Claude Code](https://code.claude.com) CLI (`claude -p`) on your Claude subscription, not the API: install it and sign in once with `claude auth login`. Lantern removes `ANTHROPIC_API_KEY` from the CLI's environment so it never bills an API key. Settings in `.env`: `LANTERN_CLAUDE_BIN` (default `claude` on PATH, then `~/.local/bin/claude` and other standard install locations), `LANTERN_TAILOR_MODEL` (default `opus`), `LANTERN_TAILOR_EFFORT` (default `medium`).
 
 ```bash
 pnpm cli tailor 3fa2 --config ../lantern-runner/config   # tailor one job (id prefix) and print the changes
