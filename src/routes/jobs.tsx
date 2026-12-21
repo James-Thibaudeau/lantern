@@ -1,5 +1,5 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 
 import { formatDate } from '#/components/jobs/format'
@@ -117,6 +117,7 @@ function JobsPage() {
     dates: {},
   })
   const [error, setError] = useState<string | null>(null)
+  const searchBox = useRef<HTMLInputElement>(null)
   const jobs = useMemo(() => {
     const status = pending.on === loaded ? pending.status : {}
     const dates = checked.on === loaded ? checked.dates : {}
@@ -245,6 +246,19 @@ function JobsPage() {
   const filtered = Boolean(
     search.eligibility || search.company || search.q || search.filter || closedOnly,
   )
+  // "Open and closed" hides nothing, but Clear still puts it back to the default.
+  const canClear = filtered || search.closed !== undefined
+  function clearFilters() {
+    // The search box keeps its own text, so it has to be emptied separately.
+    if (searchBox.current) searchBox.current.value = ''
+    setSearch({
+      q: undefined,
+      eligibility: undefined,
+      company: undefined,
+      filter: undefined,
+      closed: undefined,
+    })
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -271,6 +285,7 @@ function JobsPage() {
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <input
+            ref={searchBox}
             type="search"
             aria-label="Search jobs"
             placeholder="Search title, company, location"
@@ -349,50 +364,44 @@ function JobsPage() {
             <option value="only">Closed only</option>
             <option value="all">Open and closed</option>
           </select>
-          {filtered && (
+        </div>
+
+        {/* Clear sits in this row's spare space, so nothing moves when it comes and goes. */}
+        <div className="mt-3 -mb-px flex items-center justify-between gap-3">
+          <nav aria-label="Job status" className="flex min-w-0 gap-1 overflow-x-auto">
+            {TABS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-current={t === tab ? 'page' : undefined}
+                onClick={() =>
+                  setSearch({ tab: t === 'inbox' ? undefined : t, job: undefined }, false)
+                }
+                className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap ${
+                  t === tab
+                    ? 'border-accent-500 font-medium text-ink'
+                    : 'border-transparent text-muted hover:text-ink'
+                }`}
+              >
+                {TAB_LABEL[t]}
+                <span
+                  className={`rounded-full px-1.5 text-xs tabular-nums ${t === tab ? 'bg-accent-500/15 text-accent-800 dark:text-accent-300' : 'bg-sunken'}`}
+                >
+                  {counts[t]}
+                </span>
+              </button>
+            ))}
+          </nav>
+          {canClear && (
             <button
               type="button"
-              onClick={() =>
-                setSearch({
-                  q: undefined,
-                  eligibility: undefined,
-                  company: undefined,
-                  filter: undefined,
-                  // "Open and closed" isn't a filter, so it stays.
-                  closed: closedOnly ? undefined : search.closed,
-                })
-              }
-              className="text-sm text-muted hover:text-ink hover:underline"
+              onClick={clearFilters}
+              className="shrink-0 text-sm text-muted hover:text-ink hover:underline"
             >
-              Clear
+              Clear filters
             </button>
           )}
         </div>
-
-        <nav aria-label="Job status" className="mt-3 -mb-px flex gap-1 overflow-x-auto">
-          {TABS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              aria-current={t === tab ? 'page' : undefined}
-              onClick={() =>
-                setSearch({ tab: t === 'inbox' ? undefined : t, job: undefined }, false)
-              }
-              className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap ${
-                t === tab
-                  ? 'border-accent-500 font-medium text-ink'
-                  : 'border-transparent text-muted hover:text-ink'
-              }`}
-            >
-              {TAB_LABEL[t]}
-              <span
-                className={`rounded-full px-1.5 text-xs tabular-nums ${t === tab ? 'bg-accent-500/15 text-accent-800 dark:text-accent-300' : 'bg-sunken'}`}
-              >
-                {counts[t]}
-              </span>
-            </button>
-          ))}
-        </nav>
       </div>
 
       {error && (
