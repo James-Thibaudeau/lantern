@@ -186,7 +186,9 @@ export function AppShell(): ReactNode {
         </div>
       )}
 
-      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      {/* `relative` keeps absolutely positioned content, like sr-only text, inside this scroll
+          area. Without it, that content stretches the document and the app scrolls away. */}
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
     </div>

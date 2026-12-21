@@ -46,7 +46,11 @@ const JobsSearch = z.object({
   /** A filter id: only jobs that filter let in. */
   filter: z.string().optional().catch(undefined),
   q: z.string().optional().catch(undefined),
-  closed: z.boolean().optional().catch(undefined),
+  /** Closed jobs: true shows them with the open ones, 'only' hides the open ones. */
+  closed: z
+    .union([z.literal(true), z.literal('only')])
+    .optional()
+    .catch(undefined),
   /** Defaults to score when there are ranking criteria, newest otherwise. */
   sort: z.enum(['score', 'newest']).optional().catch(undefined),
 })
@@ -55,9 +59,9 @@ type JobsSearch = z.infer<typeof JobsSearch>
 export const Route = createFileRoute('/jobs')({
   validateSearch: (search) => JobsSearch.parse(search),
   // The loader runs before the page renders: on the server for the first load, and through
-  // the server function's HTTP endpoint later. Only "show closed" changes what's loaded; the
-  // other filters apply in the browser.
-  loaderDeps: ({ search }) => ({ closed: search.closed ?? false }),
+  // the server function's HTTP endpoint later. Only asking for closed jobs changes what's
+  // loaded; the other filters, including "closed only", apply in the browser.
+  loaderDeps: ({ search }) => ({ closed: search.closed !== undefined }),
   loader: ({ deps }) => getJobs({ data: deps }),
   head: () => ({ meta: [{ title: 'Jobs · Lantern' }] }),
   component: JobsPage,
@@ -128,14 +132,23 @@ function JobsPage() {
     void navigate({ search: (prev) => ({ ...prev, ...patch }), replace })
   }
 
+  // "Closed only" goes by the loaded dates, so a job that "Check if still open" reopens stays
+  // in the list until the next reload too.
+  const closedOnly = search.closed === 'only'
+  const listed = useMemo(() => {
+    if (!closedOnly) return jobs
+    const closedIds = new Set(loaded.filter((j) => j.closedAt !== null).map((j) => j.id))
+    return jobs.filter((j) => closedIds.has(j.id))
+  }, [closedOnly, jobs, loaded])
+
   const counts = useMemo(() => {
     const c: Record<Tab, number> = { inbox: 0, interested: 0, applied: 0, dismissed: 0 }
-    for (const j of jobs) {
+    for (const j of listed) {
       const t = TABS.find((x) => TAB_STATUS[x] === j.status)
       if (t && matches(j, search)) c[t]++
     }
     return c
-  }, [jobs, search])
+  }, [listed, search])
 
   const companies = useMemo(
     () =>
@@ -149,12 +162,12 @@ function JobsPage() {
     [jobs],
   )
   const visible = useMemo(() => {
-    const kept = jobs.filter((j) => j.status === TAB_STATUS[tab] && matches(j, search))
+    const kept = listed.filter((j) => j.status === TAB_STATUS[tab] && matches(j, search))
     // Closed jobs go last, after everything you can still apply to.
     return (sort === 'score' ? kept.toSorted(byScore) : kept).toSorted(
       (a, b) => Number(a.closedAt !== null) - Number(b.closedAt !== null),
     )
-  }, [jobs, search, sort, tab])
+  }, [listed, search, sort, tab])
 
   // On wide screens something is always selected; on phones the detail opens only for a job
   // chosen in the URL.
@@ -229,7 +242,9 @@ function JobsPage() {
     )
   }
 
-  const filtered = Boolean(search.eligibility || search.company || search.q || search.filter)
+  const filtered = Boolean(
+    search.eligibility || search.company || search.q || search.filter || closedOnly,
+  )
 
   return (
     <div className="flex h-full flex-col">
@@ -319,15 +334,21 @@ function JobsPage() {
               <option value="newest">Newest</option>
             </select>
           )}
-          <label className="flex items-center gap-1.5 text-sm text-muted">
-            <input
-              type="checkbox"
-              className="accent-accent-600"
-              checked={search.closed ?? false}
-              onChange={(e) => setSearch({ closed: e.target.checked || undefined })}
-            />
-            Closed
-          </label>
+          <select
+            aria-label="Show open or closed jobs"
+            value={closedOnly ? 'only' : search.closed ? 'all' : ''}
+            onChange={(e) =>
+              setSearch({
+                closed:
+                  e.target.value === 'only' ? 'only' : e.target.value === 'all' ? true : undefined,
+              })
+            }
+            className={`min-w-0 ${selectClass}`}
+          >
+            <option value="">Open jobs</option>
+            <option value="only">Closed only</option>
+            <option value="all">Open and closed</option>
+          </select>
           {filtered && (
             <button
               type="button"
@@ -337,6 +358,8 @@ function JobsPage() {
                   eligibility: undefined,
                   company: undefined,
                   filter: undefined,
+                  // "Open and closed" isn't a filter, so it stays.
+                  closed: closedOnly ? undefined : search.closed,
                 })
               }
               className="text-sm text-muted hover:text-ink hover:underline"
@@ -378,10 +401,11 @@ function JobsPage() {
         </div>
       )}
 
+      {/* Each pane is `relative` for the reason given in AppShell. */}
       <div className="flex min-h-0 flex-1">
         <section
           aria-label={`${TAB_LABEL[tab]} jobs`}
-          className={`w-full shrink-0 overflow-y-auto border-line bg-surface md:w-[22rem] md:border-r lg:w-[26rem] ${detailOpen ? 'hidden md:block' : ''}`}
+          className={`relative w-full shrink-0 overflow-y-auto border-line bg-surface md:w-[22rem] md:border-r lg:w-[26rem] ${detailOpen ? 'hidden md:block' : ''}`}
         >
           {visible.length === 0 ? (
             <p className="px-6 py-10 text-center text-sm text-muted">
@@ -399,7 +423,7 @@ function JobsPage() {
 
         <section
           aria-label="Job details"
-          className={`min-w-0 flex-1 overflow-y-auto ${detailOpen ? '' : 'hidden md:block'}`}
+          className={`relative min-w-0 flex-1 overflow-y-auto ${detailOpen ? '' : 'hidden md:block'}`}
         >
           {selected ? (
             <JobDetail
